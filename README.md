@@ -65,11 +65,13 @@ Legacy entrypoint `admin-panel-finder.py` also forwards to the new CLI.
 
 ### Optional GUI
 
-Launch the desktop interface (optionally pre-filling CLI flags like `-u` or `-w`):
+Launch the dark-mode SOC desktop interface (optionally pre-filling CLI flags like `-u` or `-w`):
 
 ```bash
 python panel_scout.py --gui
 ```
+
+The GUI includes live KPI cards, instant search/category/confidence filtering, color-coded findings, a Finding Inspector & Live Terminal console, JSON/CSV exports, and native Windows dark title bar + taskbar icon integration (`assets/panel_scout.ico`, regenerated via `python scripts/generate_assets.py`).
 
 ## Repository Structure
 
@@ -80,7 +82,8 @@ python panel_scout.py --gui
 - `panel_scout/ratelimit.py` — Adaptive AIMD rate limiter & `Retry-After` backoff
 - `panel_scout/wordlist.py` — Wordlist cleanup, `%EXT%` expansion, related-path generation
 - `panel_scout/export.py` — Shared JSON and CSV report writers
-- `panel_scout/cli.py` & `panel_scout/gui.py` — CLI and optional `tkinter` GUI
+- `panel_scout/cli.py` & `panel_scout/gui.py` — CLI and optional dark-mode `tkinter` GUI
+- `scripts/generate_assets.py` & `assets/` — Transparent PNG/ICO terminal+radar app icons
 - `link.txt` — Default candidate path wordlist
 - `docs/screenshot.png` — Historical screenshot from the original v2 release
 
