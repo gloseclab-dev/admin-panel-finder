@@ -110,7 +110,7 @@ python panel_scout.py --gui
 
 ## Credits
 
-Originally created by **mustapha blaziz** (`admin-panel-finder`), refactored and extended into **Panel Scout v3.0** (**GloSecLab**).
+Originally created by **mustapha bellaaziz** (`admin-panel-finder`), refactored and extended into **Panel Scout v3.0** (**GloSecLab**).
 
 ---
 
