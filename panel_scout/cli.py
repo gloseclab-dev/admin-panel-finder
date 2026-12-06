@@ -9,6 +9,7 @@ from typing import Optional, Sequence
 import urllib3
 
 from panel_scout import __version__
+from panel_scout.banner import print_banner
 from panel_scout.engine import ReconEngine
 from panel_scout.export import export_csv, export_json
 from panel_scout.models import (
@@ -83,10 +84,42 @@ def parse_category_filter(raw: Optional[str]) -> Optional[set[Category]]:
     return selected or None
 
 
-def build_parser() -> argparse.ArgumentParser:
+_BANNER_SUPPRESS_FLAGS = frozenset(
+    {"--no-banner", "-q", "--quiet", "--gui", "--version"}
+)
+
+
+def _should_suppress_banner(raw_argv: Sequence[str]) -> bool:
+    for token in raw_argv:
+        if token in _BANNER_SUPPRESS_FLAGS:
+            return True
+        if token.startswith("-") and not token.startswith("--") and "q" in token[1:]:
+            return True
+    return False
+
+
+class _PanelScoutArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser subclass that prints the startup banner before help output."""
+
+    def __init__(self, *args: object, suppress_banner: bool = False, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self.suppress_banner = suppress_banner
+        self.banner_printed = False
+
+    def print_help(self, file: Optional[object] = None) -> None:
+        target = sys.stdout if file is None else file
+        if not self.suppress_banner and not self.banner_printed:
+            print_banner(version=__version__, stream=target)  # type: ignore[arg-type]
+            self.banner_printed = True
+        super().print_help(file)  # type: ignore[arg-type]
+
+
+def build_parser(raw_argv: Optional[Sequence[str]] = None) -> _PanelScoutArgumentParser:
     """Create the argparse CLI parser."""
-    parser = argparse.ArgumentParser(
+    suppress = _should_suppress_banner(raw_argv or ())
+    parser = _PanelScoutArgumentParser(
         prog="panel-scout",
+        suppress_banner=suppress,
         description=(
             "Smart admin & authentication panel reconnaissance tool with soft-404 "
             "calibration, confidence scoring, and adaptive rate limiting."
@@ -201,6 +234,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Suppress banner and progress chatter; print findings only.",
     )
     parser.add_argument(
+        "--no-banner",
+        action="store_true",
+        help="Suppress the startup banner.",
+    )
+    parser.add_argument(
         "--gui",
         action="store_true",
         help="Launch the optional lightweight desktop GUI.",
@@ -253,8 +291,14 @@ def _format_finding(result: ProbeResult) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """CLI entrypoint."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    parser = build_parser(raw_argv=raw_argv)
+
+    if not raw_argv:
+        parser.print_help()
+        return 0
+
+    args = parser.parse_args(raw_argv)
 
     try:
         config = build_scan_config(args)
@@ -274,7 +318,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("the following arguments are required: -u/--url (unless --gui is used)")
 
     if not args.quiet:
-        print(f"Panel Scout v{__version__}")
+        if not args.no_banner and not parser.banner_printed:
+            print_banner(version=__version__)
+            parser.banner_printed = True
+        elif args.no_banner:
+            print(f"Panel Scout v{__version__}")
         print(LEGAL_NOTICE)
         print("-" * 72)
 
