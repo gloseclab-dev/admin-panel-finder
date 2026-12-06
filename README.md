@@ -115,6 +115,6 @@ Originally created by **mustapha blaziz** (`admin-panel-finder`), refactored and
 ---
 
 <p align="center">
-  Built by <strong>GloSecLab</strong> — <a href="https://gloseclab.com">gloseclab.com</a>
+  Built by <strong>GloSecLab</strong> — <a href="https://www.gloseclab.com">gloseclab.com</a>
 </p>
 
