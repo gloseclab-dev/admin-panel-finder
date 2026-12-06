@@ -9,6 +9,8 @@ from difflib import SequenceMatcher
 from typing import Iterable
 from urllib.parse import urljoin, urlparse, urlunparse
 
+import requests
+
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _SCRIPT_STYLE_RE = re.compile(
     r"<(script|style|noscript)[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL
@@ -34,9 +36,54 @@ def normalize_base_url(raw_url: str) -> str:
 
 
 def build_candidate_url(base_url: str, path: str) -> str:
-    """Join a normalized base URL and candidate relative path safely."""
+    """Join a candidate path to the base URL without allowing origin changes."""
+    if path.startswith("//"):
+        raise ValueError(f"Protocol-relative candidate is not allowed: {path!r}")
+
     clean_path = path.lstrip("/")
-    return urljoin(f"{base_url.rstrip('/')}/", clean_path)
+    candidate_url = urljoin(f"{base_url.rstrip('/')}/", clean_path)
+    base = urlparse(base_url)
+    candidate = urlparse(candidate_url)
+    try:
+        same_origin = (
+            base.scheme.lower() == candidate.scheme.lower()
+            and (base.hostname or "").lower() == (candidate.hostname or "").lower()
+            and base.port == candidate.port
+        )
+    except ValueError as exc:
+        raise ValueError(f"Invalid candidate URL: {path!r}") from exc
+    if not same_origin:
+        raise ValueError(f"Candidate changes target origin: {path!r}")
+    return candidate_url
+
+
+def read_response_body(resp: requests.Response, max_bytes: int) -> bytes:
+    """Read at most max_bytes from a streamed response and cache those bytes."""
+    limit = max(0, max_bytes)
+    chunks: list[bytes] = []
+    total = 0
+    if limit:
+        for chunk in resp.iter_content(chunk_size=min(8192, limit)):
+            if not chunk:
+                continue
+            remaining = limit - total
+            chunks.append(chunk[:remaining])
+            total += min(len(chunk), remaining)
+            if total >= limit:
+                break
+    content = b"".join(chunks)
+    # requests.Response.content now returns the bounded content without further reads.
+    resp._content = content
+    resp._content_consumed = True
+    return content
+
+
+def response_content_length(resp: requests.Response) -> int:
+    """Return the advertised body size when valid, otherwise the cached byte count."""
+    try:
+        return max(0, int(resp.headers.get("Content-Length", len(resp.content))))
+    except (TypeError, ValueError):
+        return len(resp.content)
 
 
 def extract_title(body: str) -> str:

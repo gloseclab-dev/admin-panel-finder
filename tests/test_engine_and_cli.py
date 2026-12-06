@@ -14,6 +14,7 @@ import unittest
 from panel_scout.cli import main as cli_main
 from panel_scout.engine import ReconEngine
 from panel_scout.models import Category, ScanConfig
+from panel_scout.utils import build_candidate_url, read_response_body
 
 
 class _StubReconHandler(BaseHTTPRequestHandler):
@@ -187,6 +188,47 @@ class EngineAndCliTests(unittest.TestCase):
 
         self.assertIn("throttled", by_path)
         self.assertEqual(by_path["throttled"].status_code, 200)
+
+    def test_out_of_scope_wordlist_candidates_are_rejected_and_not_scanned(self) -> None:
+        for candidate in (
+            "https://other.example/admin",
+            "//other.example/admin",
+        ):
+            with self.assertRaises(ValueError):
+                build_candidate_url(self.base_url, candidate)
+
+        engine = ReconEngine(
+            ScanConfig(target_url=self.base_url, threads=1, delay=0.0)
+        )
+        findings, summary = engine.run(
+            candidates_override=[
+                "https://other.example/admin",
+                "//other.example/admin",
+            ]
+        )
+        self.assertEqual(findings, [])
+        self.assertEqual(summary.total_candidates, 0)
+        self.assertEqual(summary.completed, 0)
+
+    def test_streamed_response_body_is_capped_while_reading(self) -> None:
+        class ChunkedResponse:
+            def __init__(self, body: bytes) -> None:
+                self.body = body
+                self.bytes_yielded = 0
+                self._content = False
+                self._content_consumed = False
+
+            def iter_content(self, chunk_size: int):
+                for offset in range(0, len(self.body), chunk_size):
+                    chunk = self.body[offset : offset + chunk_size]
+                    self.bytes_yielded += len(chunk)
+                    yield chunk
+
+        response = ChunkedResponse(b"x" * 100_000)
+        content = read_response_body(response, 1024)  # type: ignore[arg-type]
+        self.assertEqual(len(content), 1024)
+        self.assertEqual(response.bytes_yielded, 1024)
+        self.assertTrue(response._content_consumed)
 
     def test_cli_filters_and_exports_json_csv(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

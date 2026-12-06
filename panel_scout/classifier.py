@@ -10,7 +10,12 @@ import requests
 
 from panel_scout.calibration import match_baseline
 from panel_scout.models import BaselineProfile, Category, ProbeResult, RedirectHop
-from panel_scout.utils import compute_text_hash, extract_title, normalize_body_text
+from panel_scout.utils import (
+    compute_text_hash,
+    extract_title,
+    normalize_body_text,
+    response_content_length,
+)
 
 _PASSWORD_INPUT_RE = re.compile(
     r"<input\b[^>]*\btype\s*=\s*['\"]?password['\"]?", re.IGNORECASE
@@ -106,7 +111,7 @@ def classify_response(
     title = extract_title(body)
     title_lower = title.lower()
     body_lower = body.lower()
-    content_length = len(resp.content)
+    content_length = response_content_length(resp)
     final_parsed = urlparse(resp.url)
     final_path = final_parsed.path or "/"
     content_type = (

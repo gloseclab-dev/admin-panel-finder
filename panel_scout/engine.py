@@ -22,7 +22,11 @@ from panel_scout.models import (
     ScanSummary,
 )
 from panel_scout.ratelimit import AdaptiveRateLimiter
-from panel_scout.utils import build_candidate_url, normalize_base_url
+from panel_scout.utils import (
+    build_candidate_url,
+    normalize_base_url,
+    read_response_body,
+)
 from panel_scout.wordlist import generate_related_paths, load_wordlist
 
 _EXPANDABLE_CATEGORIES = {
@@ -140,12 +144,24 @@ class ReconEngine:
 
             started = time.perf_counter()
             try:
-                resp = session.get(
+                with session.get(
                     url,
                     timeout=self.config.timeout,
                     allow_redirects=self.config.follow_redirects,
                     verify=self.config.verify_ssl,
-                )
+                    stream=True,
+                ) as resp:
+                    read_response_body(resp, self.config.max_body_bytes)
+                    elapsed_ms = (time.perf_counter() - started) * 1000.0
+                    result = classify_response(
+                        path=path,
+                        url=url,
+                        resp=resp,
+                        response_time_ms=elapsed_ms,
+                        baseline=baseline,
+                        max_body_bytes=self.config.max_body_bytes,
+                        expanded_from=expanded_from,
+                    )
             except requests.RequestException as exc:
                 elapsed_ms = (time.perf_counter() - started) * 1000.0
                 last_error = str(exc)
@@ -176,16 +192,6 @@ class ReconEngine:
                     error=last_error,
                 )
 
-            elapsed_ms = (time.perf_counter() - started) * 1000.0
-            result = classify_response(
-                path=path,
-                url=url,
-                resp=resp,
-                response_time_ms=elapsed_ms,
-                baseline=baseline,
-                max_body_bytes=self.config.max_body_bytes,
-                expanded_from=expanded_from,
-            )
             last_result = result
 
             if resp.status_code in (429, 503):
@@ -238,6 +244,17 @@ class ReconEngine:
             else load_wordlist(self.config.wordlist_path, self.config.extensions)
         )
 
+        accepted_candidates: list[str] = []
+        rejected_candidates: list[str] = []
+        for candidate in candidates:
+            try:
+                build_candidate_url(base_url, candidate)
+            except ValueError:
+                rejected_candidates.append(candidate)
+            else:
+                accepted_candidates.append(candidate)
+        candidates = accepted_candidates
+
         summary = ScanSummary(target_url=base_url, total_candidates=len(candidates))
         findings: list[ProbeResult] = []
         seen_paths: set[str] = set(candidates)
@@ -245,6 +262,8 @@ class ReconEngine:
 
         calibration_session = self._build_session()
         try:
+            for candidate in rejected_candidates:
+                self._emit("warning", f"Skipped out-of-scope candidate: {candidate}")
             self._emit("status", f"Calibrating soft-404 baseline for {base_url}...")
             baseline = calibrate_baseline(
                 session=calibration_session,

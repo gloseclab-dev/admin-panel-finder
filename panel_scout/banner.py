@@ -86,11 +86,20 @@ def enable_windows_vt_processing() -> bool:
     try:
         import ctypes
 
+        from ctypes import wintypes
+
         kernel32 = ctypes.windll.kernel32
-        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
-        if handle in (0, -1):
+        kernel32.GetStdHandle.argtypes = [wintypes.DWORD]
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        kernel32.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetConsoleMode.restype = wintypes.BOOL
+        kernel32.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.SetConsoleMode.restype = wintypes.BOOL
+
+        handle = kernel32.GetStdHandle(0xFFFFFFF5)  # STD_OUTPUT_HANDLE (-11)
+        if handle in (None, 0, ctypes.c_void_p(-1).value):
             return False
-        mode = ctypes.c_uint32()
+        mode = wintypes.DWORD()
         if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
             return False
         enable_vt = 0x0004
@@ -113,7 +122,8 @@ def should_use_color(stream: Optional[TextIO] = None) -> bool:
         is_tty = False
     if not is_tty:
         return False
-    enable_windows_vt_processing()
+    if sys.platform == "win32" and not enable_windows_vt_processing():
+        return False
     return True
 
 

@@ -85,7 +85,19 @@ class BannerTests(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("NO_COLOR", None)
-            self.assertTrue(should_use_color(tty_stream))
+            with mock.patch(
+                "panel_scout.banner.enable_windows_vt_processing", return_value=True
+            ):
+                self.assertTrue(should_use_color(tty_stream))
+
+    def test_windows_vt_enable_failure_disables_ansi(self) -> None:
+        stream = _FakeStream(tty=True, encoding="utf-8")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with mock.patch("panel_scout.banner.sys.platform", "win32"), mock.patch(
+                "panel_scout.banner.enable_windows_vt_processing", return_value=False
+            ) as enable_vt:
+                self.assertFalse(should_use_color(stream))
+                enable_vt.assert_called_once_with()
 
     def test_ascii_fallback_for_non_unicode_encoding(self) -> None:
         ascii_stream = _FakeStream(tty=False, encoding="ascii")

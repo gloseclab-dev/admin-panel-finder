@@ -41,6 +41,12 @@ Requires Python 3.10+.
 pip install -r requirements.txt
 ```
 
+Minimal Linux/Kali environments may need the system Tk package to use the GUI:
+
+```bash
+sudo apt install python3-tk
+```
+
 ## Usage
 
 ### CLI Examples
@@ -56,6 +62,9 @@ Basic scan using the bundled `link.txt` wordlist:
 ```bash
 python panel_scout.py -u https://target.example.com
 ```
+
+Default scan settings are `--threads 10`, `--timeout 8.0` seconds,
+`--delay 0.05` seconds, and `--min-confidence 40`.
 
 Custom concurrency, timeout, headers, extensions, related-path expansion, and exports:
 
@@ -81,6 +90,12 @@ Filter specifically for login panels and auth walls, or suppress the banner/chat
 python panel_scout.py -u https://target.example.com --category login_panel,auth_wall --no-banner
 python panel_scout.py -u https://target.example.com --quiet --json report.json
 ```
+
+Additional options include `--proxy http://127.0.0.1:8080` to route requests
+through a proxy, `--insecure` to disable TLS certificate verification,
+`--no-redirects` to stop following redirects, `--include-soft404` to include
+soft-404 responses, and `--include-errors` to include connection and timeout
+errors in the results.
 
 Legacy entrypoint `admin-panel-finder.py` also forwards to the new CLI.
 

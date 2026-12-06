@@ -14,11 +14,13 @@ from panel_scout.utils import (
     compute_text_hash,
     extract_title,
     normalize_body_text,
+    read_response_body,
+    response_content_length,
 )
 
 
 def _decode_slice(resp: requests.Response, max_bytes: int) -> str:
-    content = resp.content[:max_bytes]
+    content = read_response_body(resp, max_bytes)
     encoding = resp.encoding or resp.apparent_encoding or "utf-8"
     return content.decode(encoding, errors="replace")
 
@@ -45,17 +47,18 @@ def calibrate_baseline(
     for probe_path in probe_templates:
         url = build_candidate_url(base_url, probe_path)
         try:
-            resp = session.get(
+            with session.get(
                 url,
                 timeout=timeout,
                 allow_redirects=follow_redirects,
                 verify=verify_ssl,
-            )
+                stream=True,
+            ) as resp:
+                body = _decode_slice(resp, max_body_bytes)
         except requests.RequestException as exc:
             profile.notes.append(f"Calibration probe {probe_path} failed: {exc}")
             continue
 
-        body = _decode_slice(resp, max_body_bytes)
         norm_text = normalize_body_text(
             body, reflected_tokens=(probe_path, token, probe_path.rstrip("/"))
         )
@@ -63,7 +66,7 @@ def calibrate_baseline(
         sample = BaselineSample(
             probe_path=probe_path,
             status_code=resp.status_code,
-            content_length=len(resp.content),
+            content_length=response_content_length(resp),
             normalized_text=norm_text,
             text_hash=compute_text_hash(norm_text),
             title=extract_title(body),
